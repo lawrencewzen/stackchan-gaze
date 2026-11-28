@@ -1,0 +1,2174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STACKCHAN // 3D 工程调优工作台 - M5Stack CoreS3</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-app: #0b0d10;
+      --bg-sidebar: #111419;
+      --bg-block: #161a21;
+      --bg-block-hover: #1c222b;
+      --bg-input: #0d1015;
+      --border: #232933;
+      --border-strong: #313a47;
+      --text-primary: #e6ecf5;
+      --text-secondary: #9aa5b5;
+      --text-muted: #657183;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-border: rgba(56, 189, 248, 0.55);
+      --ok: #34d399;
+      --err: #f87171;
+      --radius-md: 6px;
+      --radius-sm: 4px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-size: 12.5px;
+      line-height: 1.45;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-shell {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ================= LEFT 3D VIEWPORT ================= */
+    .stage-pane {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      background: var(--bg-app);
+      overflow: hidden;
+    }
+
+    #stage-3d {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #stage-3d:active {
+      cursor: grabbing;
+    }
+
+    .viewport-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .cam-segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: var(--radius-md);
+      background: rgba(17, 20, 25, 0.9);
+      border: 1px solid var(--border-strong);
+      pointer-events: auto;
+    }
+
+    .cam-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .cam-btn:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+    }
+
+    .cam-btn.active {
+      background: var(--accent-soft);
+      color: #bcebff;
+      border-color: var(--accent-border);
+    }
+
+    .telemetry-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 12px;
+      border-radius: var(--radius-md);
+      background: rgba(17, 20, 25, 0.9);
+      border: 1px solid var(--border-strong);
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      pointer-events: auto;
+    }
+
+    .telemetry-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .telemetry-key {
+      color: var(--text-muted);
+      font-size: 10.5px;
+      letter-spacing: 0.04em;
+    }
+
+    .telemetry-val {
+      color: var(--text-primary);
+      font-weight: 600;
+      min-width: 44px;
+      text-align: right;
+    }
+
+    /* Bottom-Left Collapsible 320x240 Monitor */
+    .pip-dock {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      z-index: 20;
+      background: rgba(17, 20, 25, 0.94);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+
+    .pip-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-block);
+      font-size: 11px;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+
+    .pip-dock.collapsed .pip-header {
+      border-bottom: none;
+    }
+
+    .pip-title {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: 0.03em;
+    }
+
+    .pip-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mini-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      border-radius: var(--radius-sm);
+      padding: 2px 7px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .mini-btn:hover {
+      background: var(--bg-block-hover);
+      color: var(--text-primary);
+    }
+
+    .mini-btn.active {
+      background: var(--accent-soft);
+      color: #bcebff;
+      border-color: var(--accent-border);
+    }
+
+    .pip-body {
+      padding: 8px;
+      background: var(--bg-app);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pip-dock.collapsed .pip-body {
+      display: none;
+    }
+
+    .pip-frame {
+      position: relative;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: #0d1015;
+      line-height: 0;
+      overflow: hidden;
+    }
+
+    #stackchan-canvas {
+      display: block;
+      width: 160px;
+      height: 120px;
+      background: #121620;
+    }
+
+    .pip-dock.size-1x #stackchan-canvas {
+      width: 320px;
+      height: 240px;
+      image-rendering: pixelated;
+    }
+
+    .pip-grid-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.14) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    .pip-dock.grid-on .pip-grid-overlay {
+      display: block;
+    }
+
+    .stage-hint {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      z-index: 15;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(17, 20, 25, 0.84);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .webgl-fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 6px;
+      padding: 24px;
+      text-align: center;
+      color: var(--text-secondary);
+      background: var(--bg-app);
+    }
+
+    .webgl-fallback.visible {
+      display: flex;
+    }
+
+    /* ================= RIGHT ENGINEERING INSPECTOR ================= */
+    .sidebar {
+      width: 404px;
+      flex: 0 0 404px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-sidebar);
+      border-left: 1px solid var(--border);
+      z-index: 30;
+    }
+
+    .sidebar-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .tab-nav {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 8px 12px;
+      background: var(--bg-input);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 4px;
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: var(--mono);
+      cursor: pointer;
+      text-align: center;
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .tab-btn:hover {
+      background: var(--bg-block);
+      color: var(--text-primary);
+    }
+
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: #bcebff;
+      border-color: var(--accent-border);
+    }
+
+    .tab-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 12px 14px 22px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+
+    .tab-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .tab-scroll::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 3px;
+    }
+
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    .panel-block {
+      background: var(--bg-block);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .block-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+
+    .block-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .block-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    /* Style Selector */
+    .style-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    .style-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .style-card:hover {
+      background: var(--bg-block-hover);
+      border-color: var(--border-strong);
+    }
+
+    .style-card.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .style-swatch {
+      width: 44px;
+      height: 24px;
+      border-radius: var(--radius-sm);
+      flex: 0 0 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--border-strong);
+    }
+
+    .style-meta {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .style-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .style-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* 12-Emotion Clean Index Grid */
+    .emotion-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .emotion-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 7px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .emotion-btn:hover {
+      background: var(--bg-block-hover);
+      border-color: var(--border-strong);
+    }
+
+    .emotion-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .emotion-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .emotion-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .emotion-tag {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    /* Chips & Buttons */
+    .sub-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+
+    .chip-btn:hover {
+      background: var(--bg-block-hover);
+      color: var(--text-primary);
+    }
+
+    .chip-btn.active {
+      background: var(--accent-soft);
+      color: #bcebff;
+      border-color: var(--accent-border);
+      font-weight: 600;
+    }
+
+    .btn-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+
+    .action-btn.center {
+      justify-content: center;
+    }
+
+    .action-btn:hover {
+      background: var(--bg-block-hover);
+      border-color: #465366;
+    }
+
+    .action-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #bcebff;
+    }
+
+    .action-sub {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .action-btn.active .action-sub {
+      color: #8ad8fb;
+    }
+
+    /* Sliders & Quick Step Strip */
+    .slider-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .slider-val {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      color: var(--text-primary);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border-strong);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: var(--text-primary);
+      border: 1px solid var(--accent);
+      cursor: pointer;
+    }
+
+    .quick-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .quick-pill {
+      flex: 1 1 0;
+      min-width: 40px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      padding: 3px 4px;
+      border-radius: var(--radius-sm);
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .quick-pill:hover {
+      background: var(--bg-block-hover);
+      color: var(--text-primary);
+    }
+
+    .quick-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #bcebff;
+    }
+
+    /* Color Swatches & Inputs */
+    .color-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 0;
+    }
+
+    .color-swatches {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .swatch-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .swatch-dot.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    .hex-input {
+      width: 72px;
+      padding: 3px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+
+    input[type="color"] {
+      width: 24px;
+      height: 22px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      padding: 1px;
+      cursor: pointer;
+    }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-item input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 13px;
+      height: 13px;
+      cursor: pointer;
+    }
+
+    /* Presets & JSON */
+    .preset-form {
+      display: flex;
+      gap: 6px;
+    }
+
+    .text-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 6px 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent-border);
+    }
+
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .preset-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 9px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+
+    .preset-info {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .preset-name {
+      font-weight: 600;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .preset-desc {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .preset-btns {
+      display: flex;
+      gap: 4px;
+      flex: 0 0 auto;
+    }
+
+    .json-box {
+      margin: 0;
+      padding: 9px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: #a8c7e8;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.45;
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .notice-line {
+      font-size: 11px;
+      color: var(--text-secondary);
+      min-height: 15px;
+    }
+
+    .notice-line.error {
+      color: var(--err);
+    }
+
+    .notice-line.ok {
+      color: var(--ok);
+    }
+
+    @media (max-width: 980px) {
+      html, body {
+        overflow: auto;
+        height: auto;
+      }
+      .app-shell {
+        flex-direction: column;
+        height: auto;
+        overflow: visible;
+      }
+      .stage-pane {
+        height: 60vh;
+        min-height: 380px;
+      }
+      .sidebar {
+        width: 100%;
+        flex: none;
+        height: auto;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      .tab-scroll {
+        overflow: visible;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- LEFT 3D HARDWARE VIEWPORT -->
+    <main class="stage-pane">
+      <div id="stage-3d"></div>
+
+      <div id="webgl-fallback" class="webgl-fallback">
+        <div style="font-size: 14px; font-weight: 700; color: #e6ecf5;">WebGL 3D 上下文不可用</div>
+        <div style="max-width: 340px;">已保持 2D 320×240 表情引擎运行，可通过左下角监视器与右侧面板调试参数及导出 JSON。</div>
+      </div>
+
+      <!-- Minimal Top Viewport Chrome -->
+      <div class="viewport-top">
+        <div class="cam-segmented" id="camera-preset-bar">
+          <button class="cam-btn active" data-cam="iso">等轴 ISO</button>
+          <button class="cam-btn" data-cam="front">正视 FRONT</button>
+          <button class="cam-btn" data-cam="back">后视 BACK</button>
+          <button class="cam-btn" data-cam="left">左视 LEFT</button>
+          <button class="cam-btn" data-cam="right">右视 RIGHT</button>
+          <button class="cam-btn" data-cam="top">俯视 TOP</button>
+          <button class="cam-btn" data-cam="bottom">底视 BTM</button>
+        </div>
+
+        <div class="telemetry-strip">
+          <span class="telemetry-item"><span class="telemetry-key">YAW</span><span class="telemetry-val" id="tel-yaw">+0.0°</span></span>
+          <span class="telemetry-item"><span class="telemetry-key">PITCH</span><span class="telemetry-val" id="tel-pitch">+0.0°</span></span>
+          <span class="telemetry-item"><span class="telemetry-key">ROLL</span><span class="telemetry-val" id="tel-roll">0.0°</span></span>
+          <span class="telemetry-item"><span class="telemetry-key">FPS</span><span class="telemetry-val" id="tel-fps">60</span></span>
+        </div>
+      </div>
+
+      <!-- Bottom-Left Collapsible 320x240 Pixel Monitor -->
+      <aside class="pip-dock" id="pip-dock">
+        <div class="pip-header">
+          <div class="pip-title">RAW 320×240</div>
+          <div class="pip-actions">
+            <button class="mini-btn" id="btn-pip-size" title="切换 0.5x 与 1:1 原始像素尺寸">0.5x</button>
+            <button class="mini-btn" id="btn-pip-grid" title="叠加 16px 像素参考网格">网格</button>
+            <button class="mini-btn" id="btn-pip-collapse">收起</button>
+          </div>
+        </div>
+        <div class="pip-body">
+          <div class="pip-frame">
+            <canvas id="stackchan-canvas" width="320" height="240"></canvas>
+            <div class="pip-grid-overlay"></div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="stage-hint">左键旋转 · 右键平移 · 滚轮缩放</div>
+    </main>
+
+    <!-- RIGHT ENGINEERING INSPECTOR -->
+    <aside class="sidebar">
+      <header class="sidebar-header">
+        <div>
+          <div class="brand-title">STACKCHAN // 工程工作台</div>
+          <div class="brand-sub">M5Stack CoreS3 · 320×240 表情与双轴姿态调试</div>
+        </div>
+        <button class="mini-btn" id="btn-quick-blink">眨眼触发</button>
+      </header>
+
+      <nav class="tab-nav" id="sidebar-tabs">
+        <button class="tab-btn active" data-tab="style">01 表情</button>
+        <button class="tab-btn" data-tab="compose">02 构成</button>
+        <button class="tab-btn" data-tab="pose">03 姿态</button>
+        <button class="tab-btn" data-tab="preset">04 预设</button>
+      </nav>
+
+      <div class="tab-scroll">
+        <!-- TAB 01: 表情 -->
+        <section class="tab-panel active" id="panel-style">
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">视觉风格 / STYLE</div>
+              <span class="block-meta">3 套引擎主题</span>
+            </div>
+            <div class="style-grid" id="style-grid"></div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">基础情绪 / EMOTIONS</div>
+              <span class="block-meta">快捷键 1-9, 0, -, =</span>
+            </div>
+            <div class="emotion-grid" id="emotion-grid"></div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">口型同步 / LIP SYNC</div>
+              <span class="block-meta" id="mouth-readout">0%</span>
+            </div>
+            <div class="btn-grid-2">
+              <button class="action-btn center" id="btn-sim-speech">模拟口型</button>
+              <button class="action-btn center" id="btn-mic-sync">麦克风采样</button>
+            </div>
+            <div class="slider-block">
+              <div class="slider-row-head">
+                <span>张嘴幅度 (Mouth Open)</span>
+                <span class="slider-val" id="val-mouth-open">0.00</span>
+              </div>
+              <input type="range" id="range-mouth-open" min="0" max="1" step="0.01" value="0" />
+            </div>
+            <div class="notice-line" id="speech-notice"></div>
+          </div>
+        </section>
+
+        <!-- TAB 02: 构成 -->
+        <section class="tab-panel" id="panel-compose">
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">模块覆写 / COMPOSER</div>
+              <button class="mini-btn" id="btn-reset-diy">参数重置</button>
+            </div>
+
+            <div>
+              <div class="sub-label">眼型 (Eye Style)</div>
+              <div class="chip-wrap" id="chips-eye"></div>
+            </div>
+
+            <div>
+              <div class="sub-label">嘴型 (Mouth Style)</div>
+              <div class="chip-wrap" id="chips-mouth"></div>
+            </div>
+
+            <div>
+              <div class="sub-label">腮红 (Blush Style)</div>
+              <div class="chip-wrap" id="chips-blush"></div>
+            </div>
+
+            <div>
+              <div class="sub-label">角标 (Corner Badge)</div>
+              <div class="chip-wrap" id="chips-badge"></div>
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">配色参数 / PALETTE</div>
+              <span class="block-meta">HEX 覆写</span>
+            </div>
+
+            <div class="color-row">
+              <span>线条主色</span>
+              <div class="color-swatches" id="swatches-face">
+                <button class="swatch-dot" data-color="" title="默认" style="background:linear-gradient(135deg,#fff8ec 50%,#00e5ff 50%);"></button>
+                <button class="swatch-dot" data-color="#FFF8EC" title="#FFF8EC" style="background:#FFF8EC;"></button>
+                <button class="swatch-dot" data-color="#F6FAFF" title="#F6FAFF" style="background:#F6FAFF;"></button>
+                <button class="swatch-dot" data-color="#00E5FF" title="#00E5FF" style="background:#00E5FF;"></button>
+                <button class="swatch-dot" data-color="#FF7EB6" title="#FF7EB6" style="background:#FF7EB6;"></button>
+                <button class="swatch-dot" data-color="#FFE066" title="#FFE066" style="background:#FFE066;"></button>
+                <input type="text" class="hex-input" id="hex-face-color" placeholder="DEFAULT" maxlength="7" />
+                <input type="color" id="input-face-color" value="#FFF8EC" title="选择线条主色" />
+              </div>
+            </div>
+
+            <div class="color-row">
+              <span>屏幕底色</span>
+              <div class="color-swatches" id="swatches-bg">
+                <button class="swatch-dot" data-color="" title="默认" style="background:linear-gradient(135deg,#000000 50%,#121620 50%);"></button>
+                <button class="swatch-dot" data-color="#000000" title="#000000" style="background:#000000;"></button>
+                <button class="swatch-dot" data-color="#121620" title="#121620" style="background:#121620;"></button>
+                <button class="swatch-dot" data-color="#05080F" title="#05080F" style="background:#05080F;"></button>
+                <button class="swatch-dot" data-color="#181224" title="#181224" style="background:#181224;"></button>
+                <input type="text" class="hex-input" id="hex-bg-color" placeholder="DEFAULT" maxlength="7" />
+                <input type="color" id="input-bg-color" value="#000000" title="选择屏幕底色" />
+              </div>
+            </div>
+
+            <div class="color-row">
+              <span>强调色</span>
+              <div class="color-swatches">
+                <input type="text" class="hex-input" id="hex-accent-color" placeholder="DEFAULT" maxlength="7" />
+                <input type="color" id="input-accent-color" value="#FFF8EC" title="选择强调色" />
+                <button class="mini-btn" id="btn-reset-accent">恢复</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">几何比例 / GEOMETRY</div>
+              <span class="block-meta">320×240 PX</span>
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head"><span>眼大小 (Eye Scale)</span><span class="slider-val" id="val-eyeScale">1.00</span></div>
+              <input type="range" id="range-eyeScale" min="0.65" max="1.4" step="0.01" value="1" />
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head"><span>眼间距 (Eye Spacing)</span><span class="slider-val" id="val-eyeSpacing">56 px</span></div>
+              <input type="range" id="range-eyeSpacing" min="34" max="80" step="1" value="56" />
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head"><span>眼垂直偏移 (Eye Y)</span><span class="slider-val" id="val-eyeYOffset">0 px</span></div>
+              <input type="range" id="range-eyeYOffset" min="-25" max="25" step="1" value="0" />
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head"><span>嘴缩放 (Mouth Scale)</span><span class="slider-val" id="val-mouthScale">1.00</span></div>
+              <input type="range" id="range-mouthScale" min="0.5" max="1.8" step="0.02" value="1" />
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head"><span>嘴垂直偏移 (Mouth Y)</span><span class="slider-val" id="val-mouthYOffset">0 px</span></div>
+              <input type="range" id="range-mouthYOffset" min="-25" max="25" step="1" value="0" />
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head"><span>圆角半径 (Corner Radius)</span><span class="slider-val" id="val-cornerRadius">20 px</span></div>
+              <input type="range" id="range-cornerRadius" min="2" max="32" step="1" value="20" />
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head"><span>发光与腮红强度</span><span class="slider-val" id="val-glowIntensity">0.00</span></div>
+              <input type="range" id="range-glowIntensity" min="0" max="1.5" step="0.05" value="0" />
+            </div>
+
+            <div class="toggle-grid">
+              <label class="toggle-item"><span>自动眨眼</span><input type="checkbox" id="chk-autoBlink" checked /></label>
+              <label class="toggle-item"><span>微扫视</span><input type="checkbox" id="chk-microSaccade" checked /></label>
+              <label class="toggle-item"><span>呼吸律动</span><input type="checkbox" id="chk-breathing" checked /></label>
+              <label class="toggle-item"><span>角标显示</span><input type="checkbox" id="chk-showOverlayMarks" checked /></label>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 03: 姿态 -->
+        <section class="tab-panel" id="panel-pose">
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">形态预设 / POSTURE MATRIX</div>
+              <span class="block-meta">ROLL = 0.0°</span>
+            </div>
+            <div class="btn-grid-2" id="posture-matrix">
+              <button class="action-btn active" data-yaw="0" data-pitch="0"><span>正面平放</span><span class="action-sub">0° / 0°</span></button>
+              <button class="action-btn" data-yaw="-45" data-pitch="0"><span>水平左转 45°</span><span class="action-sub">-45° / 0°</span></button>
+              <button class="action-btn" data-yaw="45" data-pitch="0"><span>水平右转 45°</span><span class="action-sub">+45° / 0°</span></button>
+              <button class="action-btn" data-yaw="-90" data-pitch="0"><span>左向 90°</span><span class="action-sub">-90° / 0°</span></button>
+              <button class="action-btn" data-yaw="90" data-pitch="0"><span>右向 90°</span><span class="action-sub">+90° / 0°</span></button>
+              <button class="action-btn" data-yaw="0" data-pitch="90"><span>抬头 90° 朝天</span><span class="action-sub">0° / +90°</span></button>
+              <button class="action-btn" data-yaw="-90" data-pitch="90"><span>左 90° + 朝天</span><span class="action-sub">-90° / +90°</span></button>
+              <button class="action-btn" data-yaw="90" data-pitch="90"><span>右 90° + 朝天</span><span class="action-sub">+90° / +90°</span></button>
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">双轴精密控制 / 2-DOF SERVO</div>
+              <button class="mini-btn" id="btn-zero-pose">归零 0°/0°</button>
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head">
+                <span>YAW 底座旋转 (-180° ~ +180°)</span>
+                <span class="slider-val" id="val-servo-yaw">0°</span>
+              </div>
+              <input type="range" id="range-servo-yaw" min="-180" max="180" step="1" value="0" />
+              <div class="quick-pills" id="quick-yaw-pills">
+                <button class="quick-pill" data-yaw-step="-90">-90°</button>
+                <button class="quick-pill" data-yaw-step="-45">-45°</button>
+                <button class="quick-pill active" data-yaw-step="0">0°</button>
+                <button class="quick-pill" data-yaw-step="45">+45°</button>
+                <button class="quick-pill" data-yaw-step="90">+90°</button>
+              </div>
+            </div>
+
+            <div class="slider-block" style="margin-top: 4px;">
+              <div class="slider-row-head">
+                <span>PITCH 抬头俯仰 (0° ~ +90°)</span>
+                <span class="slider-val" id="val-servo-pitch">0°</span>
+              </div>
+              <input type="range" id="range-servo-pitch" min="0" max="90" step="1" value="0" />
+              <div class="quick-pills" id="quick-pitch-pills">
+                <button class="quick-pill active" data-pitch-step="0">0°</button>
+                <button class="quick-pill" data-pitch-step="15">15°</button>
+                <button class="quick-pill" data-pitch-step="45">45°</button>
+                <button class="quick-pill" data-pitch-step="90">90°</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">运动行程测试 / KINEMATICS TEST</div>
+              <span class="block-meta">自动回位</span>
+            </div>
+            <div class="btn-grid-2" id="motion-test-grid">
+              <button class="action-btn center" data-motion="nod">点头测试</button>
+              <button class="action-btn center" data-motion="shake">摇头测试</button>
+              <button class="action-btn center" data-motion="yaw_90">水平 ±90° 扫描</button>
+              <button class="action-btn center" data-motion="pitch_90">0–90° 抬头扫描</button>
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">侧边灯条 / LED</div>
+              <span class="block-meta">UPPER CHAMFER BAR</span>
+            </div>
+
+            <div>
+              <div class="sub-label">灯效模式</div>
+              <div class="chip-wrap" id="chips-led-mode">
+                <button class="chip-btn active" data-led-mode="solid">常亮</button>
+                <button class="chip-btn" data-led-mode="breathe">呼吸</button>
+                <button class="chip-btn" data-led-mode="emotion">随情绪</button>
+                <button class="chip-btn" data-led-mode="audio">声控</button>
+                <button class="chip-btn" data-led-mode="off">关闭</button>
+              </div>
+            </div>
+
+            <div class="color-row">
+              <span>LED 色彩</span>
+              <div class="color-swatches" id="swatches-led">
+                <button class="swatch-dot active" data-led-color="#00FF66" title="#00FF66" style="background:#00FF66;"></button>
+                <button class="swatch-dot" data-led-color="#00E5FF" title="#00E5FF" style="background:#00E5FF;"></button>
+                <button class="swatch-dot" data-led-color="#FFFFFF" title="#FFFFFF" style="background:#FFFFFF;"></button>
+                <button class="swatch-dot" data-led-color="#FFB300" title="#FFB300" style="background:#FFB300;"></button>
+                <button class="swatch-dot" data-led-color="#FF5E7E" title="#FF5E7E" style="background:#FF5E7E;"></button>
+                <input type="color" id="input-led-color" value="#00FF66" title="自定义 LED 颜色" />
+              </div>
+            </div>
+
+            <div class="slider-block">
+              <div class="slider-row-head">
+                <span>发光亮度 (Brightness)</span>
+                <span class="slider-val" id="val-led-brightness">1.00</span>
+              </div>
+              <input type="range" id="range-led-brightness" min="0" max="1.5" step="0.05" value="1" />
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 04: 预设 -->
+        <section class="tab-panel" id="panel-preset">
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">本地配置预设 / PRESETS</div>
+              <span class="block-meta">LOCALSTORAGE</span>
+            </div>
+            <div class="preset-form">
+              <input type="text" class="text-input" id="preset-name-input" placeholder="输入配置名称..." maxlength="40" />
+              <button class="action-btn center active" id="btn-save-preset">保存</button>
+            </div>
+            <div class="preset-list" id="preset-list"></div>
+            <div class="notice-line" id="preset-notice"></div>
+          </div>
+
+          <div class="panel-block">
+            <div class="block-head">
+              <div class="block-title">参数导出 / EXPORT JSON</div>
+              <div class="pip-actions">
+                <button class="mini-btn" id="btn-copy-json">复制 JSON</button>
+                <button class="mini-btn" id="btn-download-json">导出 .JSON</button>
+              </div>
+            </div>
+            <pre class="json-box" id="json-preview"></pre>
+            <div class="notice-line" id="export-notice"></div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script src="./expressions.js"></script>
+  <script type="module">
+    import { createStackChan3D } from './stackchan3d.js';
+
+    const STORAGE_KEY = 'stackchan_diy_presets_v1';
+    const SHORTCUT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+
+    const EYE_OPTIONS = [
+      { id: 'auto', label: '自动' },
+      { id: 'dome', label: '半圆穹顶' },
+      { id: 'dot', label: '圆点' },
+      { id: 'arc', label: '弯月弧' },
+      { id: 'line', label: '一字线' },
+      { id: 'wink', label: '单眼眨' },
+      { id: 'squeeze', label: '挤压 ><' },
+      { id: 'heart', label: '爱心' },
+      { id: 'star', label: '星芒' },
+    ];
+
+    const MOUTH_OPTIONS = [
+      { id: 'auto', label: '自动' },
+      { id: 'bar', label: '横条' },
+      { id: 'smile', label: '微笑弧' },
+      { id: 'cat', label: '猫嘴 W' },
+      { id: 'open', label: '张嘴 O' },
+      { id: 'wave', label: '波浪 ~' },
+      { id: 'surprised', label: '惊讶 o' },
+    ];
+
+    const BLUSH_OPTIONS = [
+      { id: 'auto', label: '自动' },
+      { id: 'slashes', label: '斜杠 ///' },
+      { id: 'oval', label: '椭圆' },
+      { id: 'none', label: '无' },
+    ];
+
+    const BADGE_OPTIONS = [
+      { id: 'auto', label: '自动' },
+      { id: 'heart', label: '爱心' },
+      { id: 'sparkle', label: '星芒' },
+      { id: 'zzz', label: '困倦 Zzz' },
+      { id: 'question', label: '疑问 ?' },
+      { id: 'anger', label: '怒号' },
+      { id: 'sweat', label: '汗滴' },
+      { id: 'music', label: '音符' },
+      { id: 'none', label: '无' },
+    ];
+
+    const STYLE_META = {
+      classic: { label: '原版极简 CLASSIC', bg: '#121620', fg: '#F6FAFF', glyph: 'o_o' },
+      cyber:   { label: '科技光栅 CYBER',   bg: '#050812', fg: '#00E5FF', glyph: '=_=' },
+      mochi:   { label: '温润点睛',         bg: '#000000', fg: '#FFF8EC', glyph: '●_●' },
+    };
+
+    const canvas = document.getElementById('stackchan-canvas');
+    const studio = window.createStackChanStudio(canvas, {
+      style: 'mochi',
+      emotion: 'neutral',
+      glowIntensity: 0.0,
+      cornerRadius: 20,
+      autoHeadFollow: false,
+    });
+
+    const stageEl = document.getElementById('stage-3d');
+    const fallbackEl = document.getElementById('webgl-fallback');
+    let rig = null;
+
+    try {
+      rig = createStackChan3D(stageEl, canvas, { studio });
+      window.StackChan3D = rig;
+    } catch (err) {
+      console.error('Failed to initialize 3D StackChan viewport:', err);
+      fallbackEl.classList.add('visible');
+    }
+
+    // Pose & Audio States
+    const poseState = { yaw: 0, pitch: 0 };
+    let ledState = { color: '#00FF66', mode: 'solid', brightness: 1.0 };
+    let simSpeechActive = false;
+    let simSpeechTimer = null;
+    let micActive = false;
+    let micStream = null;
+    let micCtx = null;
+    let micAnalyser = null;
+    let micRaf = 0;
+
+    // UI Refs
+    const telYaw = document.getElementById('tel-yaw');
+    const telPitch = document.getElementById('tel-pitch');
+    const telRoll = document.getElementById('tel-roll');
+    const telFps = document.getElementById('tel-fps');
+    const jsonPreview = document.getElementById('json-preview');
+
+    // ================= SIDEBAR TABS =================
+    const tabBtns = document.querySelectorAll('#sidebar-tabs .tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        tabPanels.forEach((p) => p.classList.toggle('active', p.id === `panel-${target}`));
+        if (target === 'preset') refreshJsonPreview();
+      });
+    });
+
+    // ================= VIEWPORT CHROME & PIP =================
+    document.querySelectorAll('#camera-preset-bar [data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#camera-preset-bar [data-cam]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        rig?.setCameraPreset(btn.dataset.cam);
+      });
+    });
+
+    document.getElementById('btn-quick-blink').addEventListener('click', () => {
+      studio.triggerBlink();
+    });
+
+    const pipDock = document.getElementById('pip-dock');
+    const btnPipSize = document.getElementById('btn-pip-size');
+    const btnPipGrid = document.getElementById('btn-pip-grid');
+    const btnPipCollapse = document.getElementById('btn-pip-collapse');
+
+    btnPipSize.addEventListener('click', () => {
+      const is1x = pipDock.classList.toggle('size-1x');
+      btnPipSize.textContent = is1x ? '1:1' : '0.5x';
+      btnPipSize.classList.toggle('active', is1x);
+    });
+
+    btnPipGrid.addEventListener('click', () => {
+      const gridOn = pipDock.classList.toggle('grid-on');
+      btnPipGrid.classList.toggle('active', gridOn);
+    });
+
+    btnPipCollapse.addEventListener('click', () => {
+      const collapsed = pipDock.classList.toggle('collapsed');
+      btnPipCollapse.textContent = collapsed ? '展开' : '收起';
+    });
+
+    if (typeof ResizeObserver !== 'undefined' && rig) {
+      const ro = new ResizeObserver(() => rig.resize());
+      ro.observe(stageEl);
+    }
+
+    // ================= TAB 01: STYLE & EMOTION =================
+    const styleGrid = document.getElementById('style-grid');
+    const emotionGrid = document.getElementById('emotion-grid');
+
+    function renderStyleCards() {
+      const styleOrder = ['classic', 'cyber', 'mochi'];
+      const currentStyle = studio.getConfig().style;
+      styleGrid.innerHTML = '';
+
+      styleOrder.forEach((id) => {
+        const meta = studio.STYLES[id];
+        if (!meta) return;
+        const view = STYLE_META[id] || { label: meta.name, bg: meta.bgHex || '#121620', fg: meta.defaultAccent || '#ffffff', glyph: 'o_o' };
+        const btn = document.createElement('button');
+        btn.className = `style-card${currentStyle === id ? ' active' : ''}`;
+        btn.dataset.styleId = id;
+        btn.innerHTML = `
+          <div class="style-swatch" style="background:${view.bg};color:${view.fg};">${view.glyph}</div>
+          <div class="style-meta">
+            <div class="style-name">${view.label}</div>
+            <div class="style-sub">${meta.subtitle}</div>
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          studio.setStyle(id);
+          studio.setConfig({ accentColor: '' });
+          syncUIFromStudio();
+        });
+        styleGrid.appendChild(btn);
+      });
+    }
+
+    function renderEmotionGrid() {
+      const currentEmotion = studio.getState().emotion;
+      emotionGrid.innerHTML = '';
+      studio.EMOTIONS.forEach((em, idx) => {
+        const btn = document.createElement('button');
+        btn.className = `emotion-btn${currentEmotion === em.id ? ' active' : ''}`;
+        btn.dataset.emotionId = em.id;
+        const num = String(idx + 1).padStart(2, '0');
+        const keyHint = SHORTCUT_KEYS[idx] || '';
+        const enTag = (em.en || em.id).toUpperCase();
+        btn.innerHTML = `
+          <div class="emotion-top">
+            <span>${num}</span>
+            <span>[${keyHint}]</span>
+          </div>
+          <div class="emotion-label">${em.label}</div>
+          <div class="emotion-tag">${enTag}</div>
+        `;
+        btn.addEventListener('click', () => {
+          studio.setEmotion(em.id);
+          syncEmotionHighlight();
+          refreshJsonPreview();
+        });
+        emotionGrid.appendChild(btn);
+      });
+    }
+
+    function syncStyleHighlight() {
+      const current = studio.getConfig().style;
+      styleGrid.querySelectorAll('.style-card').forEach((el) => {
+        el.classList.toggle('active', el.dataset.styleId === current);
+      });
+    }
+
+    function syncEmotionHighlight() {
+      const current = studio.getState().emotion;
+      emotionGrid.querySelectorAll('.emotion-btn').forEach((el) => {
+        el.classList.toggle('active', el.dataset.emotionId === current);
+      });
+    }
+
+    // Speech & Microphone Lip-Sync
+    const btnSimSpeech = document.getElementById('btn-sim-speech');
+    const btnMicSync = document.getElementById('btn-mic-sync');
+    const rangeMouthOpen = document.getElementById('range-mouth-open');
+    const valMouthOpen = document.getElementById('val-mouth-open');
+    const mouthReadout = document.getElementById('mouth-readout');
+    const speechNotice = document.getElementById('speech-notice');
+
+    function setMouthDisplay(level) {
+      const v = Math.max(0, Math.min(1, Number(level) || 0));
+      rangeMouthOpen.value = v.toFixed(2);
+      valMouthOpen.textContent = v.toFixed(2);
+      mouthReadout.textContent = `${Math.round(v * 100)}%`;
+    }
+
+    function stopSimSpeech() {
+      simSpeechActive = false;
+      btnSimSpeech.classList.remove('active');
+      if (simSpeechTimer) {
+        clearInterval(simSpeechTimer);
+        simSpeechTimer = null;
+      }
+      if (!micActive) {
+        studio.setMouthOpen(null);
+        setMouthDisplay(0);
+      }
+    }
+
+    function stopMicSync() {
+      micActive = false;
+      btnMicSync.classList.remove('active');
+      if (micRaf) cancelAnimationFrame(micRaf);
+      micRaf = 0;
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());
+        micStream = null;
+      }
+      if (micCtx) {
+        micCtx.close().catch(() => {});
+        micCtx = null;
+      }
+      micAnalyser = null;
+      if (!simSpeechActive) {
+        studio.setMouthOpen(null);
+        setMouthDisplay(0);
+      }
+    }
+
+    btnSimSpeech.addEventListener('click', () => {
+      if (simSpeechActive) {
+        stopSimSpeech();
+        speechNotice.textContent = '';
+        return;
+      }
+      if (micActive) stopMicSync();
+      simSpeechActive = true;
+      btnSimSpeech.classList.add('active');
+      speechNotice.className = 'notice-line ok';
+      speechNotice.textContent = '模拟说话口型中...';
+      let phase = 0;
+      simSpeechTimer = setInterval(() => {
+        phase += 0.34;
+        const syllable = Math.max(0, Math.sin(phase) * 0.55 + Math.sin(phase * 2.3) * 0.35 + (Math.random() - 0.3) * 0.25);
+        const pauseGate = Math.sin(phase * 0.19) > -0.55 ? 1 : 0.08;
+        const level = Math.max(0, Math.min(1, syllable * pauseGate));
+        studio.setMouthOpen(level);
+        setMouthDisplay(level);
+      }, 45);
+    });
+
+    btnMicSync.addEventListener('click', async () => {
+      if (micActive) {
+        stopMicSync();
+        speechNotice.textContent = '';
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        speechNotice.className = 'notice-line error';
+        speechNotice.textContent = '当前环境不支持麦克风权限请求（请检查 localhost / HTTPS）。';
+        return;
+      }
+      if (simSpeechActive) stopSimSpeech();
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        micCtx = new AudioCtx();
+        const source = micCtx.createMediaStreamSource(micStream);
+        micAnalyser = micCtx.createAnalyser();
+        micAnalyser.fftSize = 256;
+        source.connect(micAnalyser);
+
+        micActive = true;
+        btnMicSync.classList.add('active');
+        speechNotice.className = 'notice-line ok';
+        speechNotice.textContent = '麦克风已接入，声音强度将实时驱动口型与声控灯效。';
+
+        const data = new Uint8Array(micAnalyser.frequencyBinCount);
+        const tickMic = () => {
+          if (!micActive || !micAnalyser) return;
+          micAnalyser.getByteTimeDomainData(data);
+          let sumSq = 0;
+          for (let i = 0; i < data.length; i += 1) {
+            const norm = (data[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / data.length);
+          const level = Math.max(0, Math.min(1, (rms - 0.015) * 6.5));
+          studio.setMouthOpen(level);
+          setMouthDisplay(level);
+          micRaf = requestAnimationFrame(tickMic);
+        };
+        tickMic();
+      } catch (err) {
+        speechNotice.className = 'notice-line error';
+        speechNotice.textContent = `麦克风访问失败: ${err?.message || '权限被拒绝'}`;
+        stopMicSync();
+      }
+    });
+
+    rangeMouthOpen.addEventListener('input', (e) => {
+      if (simSpeechActive) stopSimSpeech();
+      if (micActive) stopMicSync();
+      const val = parseFloat(e.target.value);
+      studio.setMouthOpen(val);
+      setMouthDisplay(val);
+    });
+
+    // ================= TAB 02: COMPOSER =================
+    function buildChipGroup(containerId, options, configKey) {
+      const wrap = document.getElementById(containerId);
+      wrap.innerHTML = '';
+      options.forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.className = 'chip-btn';
+        btn.dataset.value = opt.id;
+        btn.textContent = opt.label;
+        btn.addEventListener('click', () => {
+          studio.setConfig({ [configKey]: opt.id });
+          syncDiyControls();
+          refreshJsonPreview();
+        });
+        wrap.appendChild(btn);
+      });
+    }
+
+    buildChipGroup('chips-eye', EYE_OPTIONS, 'eyeStyleOverride');
+    buildChipGroup('chips-mouth', MOUTH_OPTIONS, 'mouthStyleOverride');
+    buildChipGroup('chips-blush', BLUSH_OPTIONS, 'blushStyle');
+    buildChipGroup('chips-badge', BADGE_OPTIONS, 'badgeOverride');
+
+    function isValidHex(str) {
+      return /^#[0-9A-Fa-f]{6}$/.test(str);
+    }
+
+    function bindColorControl(swatchContainerId, hexInputId, pickerId, configKey) {
+      const container = document.getElementById(swatchContainerId);
+      const hexInput = document.getElementById(hexInputId);
+      const picker = document.getElementById(pickerId);
+
+      container.querySelectorAll('.swatch-dot').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.color || '';
+          studio.setConfig({ [configKey]: val });
+          if (val) picker.value = val;
+          syncDiyControls();
+          refreshJsonPreview();
+        });
+      });
+
+      picker.addEventListener('input', (e) => {
+        studio.setConfig({ [configKey]: e.target.value });
+        syncDiyControls();
+        refreshJsonPreview();
+      });
+
+      hexInput.addEventListener('change', (e) => {
+        const raw = e.target.value.trim();
+        if (!raw) {
+          studio.setConfig({ [configKey]: '' });
+          syncDiyControls();
+          refreshJsonPreview();
+          return;
+        }
+        const normalized = raw.startsWith('#') ? raw : `#${raw}`;
+        if (isValidHex(normalized)) {
+          studio.setConfig({ [configKey]: normalized.toUpperCase() });
+          picker.value = normalized;
+          syncDiyControls();
+          refreshJsonPreview();
+        } else {
+          syncDiyControls();
+        }
+      });
+    }
+
+    bindColorControl('swatches-face', 'hex-face-color', 'input-face-color', 'faceColor');
+    bindColorControl('swatches-bg', 'hex-bg-color', 'input-bg-color', 'bgColor');
+
+    const inputAccentColor = document.getElementById('input-accent-color');
+    const hexAccentColor = document.getElementById('hex-accent-color');
+
+    inputAccentColor.addEventListener('input', (e) => {
+      studio.setConfig({ accentColor: e.target.value });
+      hexAccentColor.value = e.target.value.toUpperCase();
+      refreshJsonPreview();
+    });
+
+    hexAccentColor.addEventListener('change', (e) => {
+      const raw = e.target.value.trim();
+      if (!raw) {
+        studio.setConfig({ accentColor: '' });
+        syncDiyControls();
+        refreshJsonPreview();
+        return;
+      }
+      const normalized = raw.startsWith('#') ? raw : `#${raw}`;
+      if (isValidHex(normalized)) {
+        studio.setConfig({ accentColor: normalized.toUpperCase() });
+        inputAccentColor.value = normalized;
+        refreshJsonPreview();
+      } else {
+        syncDiyControls();
+      }
+    });
+
+    document.getElementById('btn-reset-accent').addEventListener('click', () => {
+      studio.setConfig({ accentColor: '' });
+      syncDiyControls();
+      refreshJsonPreview();
+    });
+
+    const DIY_SLIDERS = [
+      { id: 'eyeScale', decimals: 2, unit: '' },
+      { id: 'eyeSpacing', decimals: 0, unit: ' px' },
+      { id: 'eyeYOffset', decimals: 0, unit: ' px' },
+      { id: 'mouthScale', decimals: 2, unit: '' },
+      { id: 'mouthYOffset', decimals: 0, unit: ' px' },
+      { id: 'cornerRadius', decimals: 0, unit: ' px' },
+      { id: 'glowIntensity', decimals: 2, unit: '' },
+    ];
+
+    DIY_SLIDERS.forEach(({ id, decimals, unit }) => {
+      const rangeEl = document.getElementById(`range-${id}`);
+      const valEl = document.getElementById(`val-${id}`);
+      rangeEl.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        studio.setConfig({ [id]: val });
+        valEl.textContent = `${val.toFixed(decimals)}${unit}`;
+        refreshJsonPreview();
+      });
+    });
+
+    const DIY_TOGGLES = ['autoBlink', 'microSaccade', 'breathing', 'showOverlayMarks'];
+    DIY_TOGGLES.forEach((key) => {
+      const chk = document.getElementById(`chk-${key}`);
+      chk.addEventListener('change', (e) => {
+        studio.setConfig({ [key]: e.target.checked });
+        refreshJsonPreview();
+      });
+    });
+
+    document.getElementById('btn-reset-diy').addEventListener('click', () => {
+      const activeStyle = studio.getConfig().style;
+      const styleDefaults = studio.STYLES[activeStyle] || {};
+      studio.setConfig({
+        eyeStyleOverride: 'auto',
+        mouthStyleOverride: 'auto',
+        blushStyle: 'auto',
+        badgeOverride: 'auto',
+        faceColor: '',
+        bgColor: '',
+        accentColor: '',
+        eyeScale: 1.0,
+        eyeSpacing: 56,
+        eyeYOffset: 0,
+        mouthScale: 1.0,
+        mouthYOffset: 0,
+        cornerRadius: 20,
+        glowIntensity: styleDefaults.glow !== undefined ? styleDefaults.glow : (activeStyle === 'mochi' ? 0.0 : 1.0),
+        autoBlink: true,
+        microSaccade: true,
+        breathing: true,
+        showOverlayMarks: true,
+      });
+      syncUIFromStudio();
+    });
+
+    function syncDiyControls() {
+      const cfg = studio.getConfig();
+      const styleMeta = studio.STYLES[cfg.style] || studio.STYLES.classic;
+
+      const chipMappings = [
+        ['chips-eye', cfg.eyeStyleOverride || 'auto'],
+        ['chips-mouth', cfg.mouthStyleOverride || 'auto'],
+        ['chips-blush', cfg.blushStyle || 'auto'],
+        ['chips-badge', cfg.badgeOverride || 'auto'],
+      ];
+      chipMappings.forEach(([cid, val]) => {
+        document.querySelectorAll(`#${cid} .chip-btn`).forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.value === val);
+        });
+      });
+
+      document.querySelectorAll('#swatches-face .swatch-dot').forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset.color || '').toUpperCase() === (cfg.faceColor || '').toUpperCase());
+      });
+      document.getElementById('hex-face-color').value = (cfg.faceColor || '').toUpperCase();
+      document.getElementById('input-face-color').value = cfg.faceColor || styleMeta?.defaultAccent || '#F6FAFF';
+
+      document.querySelectorAll('#swatches-bg .swatch-dot').forEach((btn) => {
+        btn.classList.toggle('active', (btn.dataset.color || '').toUpperCase() === (cfg.bgColor || '').toUpperCase());
+      });
+      document.getElementById('hex-bg-color').value = (cfg.bgColor || '').toUpperCase();
+      document.getElementById('input-bg-color').value = cfg.bgColor || styleMeta?.bgHex || '#121620';
+
+      hexAccentColor.value = (cfg.accentColor || '').toUpperCase();
+      inputAccentColor.value = cfg.accentColor || styleMeta?.defaultAccent || '#F6FAFF';
+
+      DIY_SLIDERS.forEach(({ id, decimals, unit }) => {
+        const v = Number(cfg[id] ?? 0);
+        const rangeEl = document.getElementById(`range-${id}`);
+        const valEl = document.getElementById(`val-${id}`);
+        if (rangeEl) rangeEl.value = v;
+        if (valEl) valEl.textContent = `${v.toFixed(decimals)}${unit}`;
+      });
+
+      DIY_TOGGLES.forEach((key) => {
+        const chk = document.getElementById(`chk-${key}`);
+        if (chk) chk.checked = Boolean(cfg[key]);
+      });
+    }
+
+    // ================= TAB 03: POSTURE MATRIX, 2-DOF & LED =================
+    const rangeServoYaw = document.getElementById('range-servo-yaw');
+    const rangeServoPitch = document.getElementById('range-servo-pitch');
+    const valServoYaw = document.getElementById('val-servo-yaw');
+    const valServoPitch = document.getElementById('val-servo-pitch');
+    const postureBtns = document.querySelectorAll('#posture-matrix [data-yaw]');
+    const quickYawBtns = document.querySelectorAll('#quick-yaw-pills [data-yaw-step]');
+    const quickPitchBtns = document.querySelectorAll('#quick-pitch-pills [data-pitch-step]');
+
+    function formatSignedDeg(deg) {
+      const n = Math.round(deg);
+      return `${n > 0 ? '+' : ''}${n}°`;
+    }
+
+    function applyPose(yaw, pitch) {
+      poseState.yaw = Math.max(-180, Math.min(180, Math.round(Number(yaw) || 0)));
+      poseState.pitch = Math.max(0, Math.min(90, Math.round(Number(pitch) || 0)));
+
+      rangeServoYaw.value = poseState.yaw;
+      rangeServoPitch.value = poseState.pitch;
+      valServoYaw.textContent = formatSignedDeg(poseState.yaw);
+      valServoPitch.textContent = formatSignedDeg(poseState.pitch);
+
+      postureBtns.forEach((btn) => {
+        const match = Number(btn.dataset.yaw) === poseState.yaw && Number(btn.dataset.pitch) === poseState.pitch;
+        btn.classList.toggle('active', match);
+      });
+      quickYawBtns.forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.yawStep) === poseState.yaw);
+      });
+      quickPitchBtns.forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.pitchStep) === poseState.pitch);
+      });
+
+      rig?.setPose({ yaw: poseState.yaw, pitch: poseState.pitch });
+      refreshJsonPreview();
+    }
+
+    postureBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyPose(btn.dataset.yaw, btn.dataset.pitch);
+      });
+    });
+
+    quickYawBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyPose(btn.dataset.yawStep, poseState.pitch);
+      });
+    });
+
+    quickPitchBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyPose(poseState.yaw, btn.dataset.pitchStep);
+      });
+    });
+
+    rangeServoYaw.addEventListener('input', (e) => {
+      applyPose(e.target.value, poseState.pitch);
+    });
+
+    rangeServoPitch.addEventListener('input', (e) => {
+      applyPose(poseState.yaw, e.target.value);
+    });
+
+    document.getElementById('btn-zero-pose').addEventListener('click', () => {
+      applyPose(0, 0);
+    });
+
+    document.querySelectorAll('#motion-test-grid [data-motion]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        rig?.playMotionTest(btn.dataset.motion);
+      });
+    });
+
+    // LED Controls
+    const ledModeChips = document.querySelectorAll('#chips-led-mode [data-led-mode]');
+    const ledSwatches = document.querySelectorAll('#swatches-led [data-led-color]');
+    const inputLedColor = document.getElementById('input-led-color');
+    const rangeLedBrightness = document.getElementById('range-led-brightness');
+    const valLedBrightness = document.getElementById('val-led-brightness');
+
+    function applyLedState() {
+      rig?.setLedConfig(ledState);
+      ledModeChips.forEach((b) => b.classList.toggle('active', b.dataset.ledMode === ledState.mode));
+      ledSwatches.forEach((b) => b.classList.toggle('active', b.dataset.ledColor.toUpperCase() === ledState.color.toUpperCase()));
+      inputLedColor.value = ledState.color;
+      rangeLedBrightness.value = ledState.brightness;
+      valLedBrightness.textContent = Number(ledState.brightness).toFixed(2);
+      refreshJsonPreview();
+    }
+
+    ledModeChips.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ledState.mode = btn.dataset.ledMode;
+        applyLedState();
+      });
+    });
+
+    ledSwatches.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ledState.color = btn.dataset.ledColor;
+        if (ledState.mode === 'off') ledState.mode = 'solid';
+        applyLedState();
+      });
+    });
+
+    inputLedColor.addEventListener('input', (e) => {
+      ledState.color = e.target.value;
+      if (ledState.mode === 'off') ledState.mode = 'solid';
+      applyLedState();
+    });
+
+    rangeLedBrightness.addEventListener('input', (e) => {
+      ledState.brightness = parseFloat(e.target.value);
+      applyLedState();
+    });
+
+    // ================= TAB 04: PRESETS & EXPORT =================
+    const presetNameInput = document.getElementById('preset-name-input');
+    const presetListEl = document.getElementById('preset-list');
+    const presetNotice = document.getElementById('preset-notice');
+    const exportNotice = document.getElementById('export-notice');
+
+    function loadSavedPresets() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function writeSavedPresets(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      } catch (err) {
+        presetNotice.className = 'notice-line error';
+        presetNotice.textContent = `本地写入失败: ${err?.message || '存储空间不足'}`;
+      }
+    }
+
+    function renderPresets() {
+      const presets = loadSavedPresets();
+      presetListEl.innerHTML = '';
+      if (!presets.length) {
+        const empty = document.createElement('div');
+        empty.className = 'block-meta';
+        empty.textContent = '暂无已保存方案，调整完成后点击上方「保存」即可写入本地。';
+        presetListEl.appendChild(empty);
+        return;
+      }
+
+      presets.forEach((item) => {
+        const row = document.createElement('div');
+        row.className = 'preset-item';
+        const styleName = STYLE_META[item.config?.style]?.label || item.config?.style || 'classic';
+        const emotionObj = studio.EMOTIONS.find((e) => e.id === item.emotion);
+        const emotionText = emotionObj ? `${emotionObj.label} (${(emotionObj.en || emotionObj.id).toUpperCase()})` : (item.emotion || 'NEUTRAL');
+        row.innerHTML = `
+          <div class="preset-info">
+            <div class="preset-name"></div>
+            <div class="preset-desc">${styleName} / ${emotionText}</div>
+          </div>
+          <div class="preset-btns">
+            <button class="mini-btn" data-act="apply">应用</button>
+            <button class="mini-btn" data-act="delete">删除</button>
+          </div>
+        `;
+        row.querySelector('.preset-name').textContent = item.name;
+        row.querySelector('[data-act="apply"]').addEventListener('click', () => {
+          if (item.config) {
+            if (item.config.style) studio.setStyle(item.config.style);
+            studio.setConfig(item.config);
+          }
+          if (item.emotion) studio.setEmotion(item.emotion);
+          if (item.led) {
+            ledState = { ...ledState, ...item.led };
+            applyLedState();
+          }
+          if (item.pose) {
+            applyPose(item.pose.yaw ?? 0, item.pose.pitch ?? 0);
+          }
+          syncUIFromStudio();
+          presetNotice.className = 'notice-line ok';
+          presetNotice.textContent = `已应用配置「${item.name}」`;
+        });
+        row.querySelector('[data-act="delete"]').addEventListener('click', () => {
+          const next = loadSavedPresets().filter((p) => p.id !== item.id);
+          writeSavedPresets(next);
+          renderPresets();
+          presetNotice.className = 'notice-line';
+          presetNotice.textContent = `已删除配置「${item.name}」`;
+        });
+        presetListEl.appendChild(row);
+      });
+    }
+
+    document.getElementById('btn-save-preset').addEventListener('click', () => {
+      const name = presetNameInput.value.trim() || `CFG_${new Date().toLocaleTimeString('zh-CN', { hour12: false }).replace(/:/g, '')}`;
+      const list = loadSavedPresets();
+      const entry = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        savedAt: new Date().toISOString(),
+        emotion: studio.getState().emotion,
+        config: studio.getConfig(),
+        led: { ...ledState },
+        pose: { yaw: poseState.yaw, pitch: poseState.pitch, roll: 0 },
+      };
+      list.unshift(entry);
+      writeSavedPresets(list.slice(0, 30));
+      presetNameInput.value = '';
+      renderPresets();
+      presetNotice.className = 'notice-line ok';
+      presetNotice.textContent = `已保存配置「${name}」至 localStorage。`;
+    });
+
+    function buildExportPayload() {
+      const rigState = rig ? rig.getRigState() : null;
+      return studio.exportThemePreset({
+        hardware: {
+          model: 'M5Stack CoreS3 + StackChan Backpack',
+          poseDeg: {
+            yaw: rigState ? rigState.targetYaw : poseState.yaw,
+            pitch: rigState ? rigState.targetPitch : poseState.pitch,
+            roll: 0,
+          },
+          led: rigState ? rigState.ledConfig : { ...ledState },
+        },
+      });
+    }
+
+    function refreshJsonPreview() {
+      jsonPreview.textContent = JSON.stringify(buildExportPayload(), null, 2);
+    }
+
+    document.getElementById('btn-copy-json').addEventListener('click', async () => {
+      const text = JSON.stringify(buildExportPayload(), null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+        exportNotice.className = 'notice-line ok';
+        exportNotice.textContent = '配置 JSON 已复制到剪贴板。';
+      } catch {
+        exportNotice.className = 'notice-line error';
+        exportNotice.textContent = '剪贴板写入被拒绝，请使用「导出 .JSON」或手动全选复制。';
+      }
+    });
+
+    document.getElementById('btn-download-json').addEventListener('click', () => {
+      const payload = buildExportPayload();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stackchan-${payload.style || 'classic'}-${payload.emotion || 'neutral'}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      exportNotice.className = 'notice-line ok';
+      exportNotice.textContent = `已下载 ${a.download}`;
+    });
+
+    // ================= KEYBOARD SHORTCUTS =================
+    window.addEventListener('keydown', (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const idx = SHORTCUT_KEYS.indexOf(e.key);
+      if (idx !== -1 && studio.EMOTIONS[idx]) {
+        studio.setEmotion(studio.EMOTIONS[idx].id);
+        syncEmotionHighlight();
+        refreshJsonPreview();
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        studio.triggerBlink();
+      }
+    });
+
+    // ================= TELEMETRY & SYNC =================
+    function syncUIFromStudio() {
+      syncStyleHighlight();
+      syncEmotionHighlight();
+      syncDiyControls();
+      refreshJsonPreview();
+    }
+
+    let fpsFrames = 0;
+    let fpsLast = performance.now();
+    function updateTelemetry(now) {
+      fpsFrames += 1;
+      if (now - fpsLast >= 400) {
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        telFps.textContent = String(fps);
+        fpsFrames = 0;
+        fpsLast = now;
+      }
+
+      if (rig) {
+        const rs = rig.getRigState();
+        telYaw.textContent = `${rs.yaw >= 0 ? '+' : ''}${rs.yaw.toFixed(1)}°`;
+        telPitch.textContent = `${rs.pitch >= 0 ? '+' : ''}${rs.pitch.toFixed(1)}°`;
+        telRoll.textContent = '0.0°';
+      }
+
+      requestAnimationFrame(updateTelemetry);
+    }
+
+    studio.onChange(() => {
+      syncStyleHighlight();
+      syncEmotionHighlight();
+    });
+
+    // Initial Boot
+    renderStyleCards();
+    renderEmotionGrid();
+    applyPose(0, 0);
+    applyLedState();
+    syncUIFromStudio();
+    renderPresets();
+    requestAnimationFrame(updateTelemetry);
+  </script>
+</body>
+</html>

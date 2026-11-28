@@ -1,0 +1,24 @@
+# Local backups, logs, and environments
+backups/
+logs/
+*.log
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+.pio/
+.DS_Store
+
+# ESP-IDF build outputs and local configs
+build/
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/sdkconfig.defaults.local
+*.elf
+*.map
+*.bin
+!firmware/main/assets/assets_bin/
+!firmware/main/assets/assets_bin/**
